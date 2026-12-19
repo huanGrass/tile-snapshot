@@ -292,7 +292,7 @@ class Preview(QWidget):
         self.game = SnapshotSession(Path(folder) / 'maps', self.symbols)
         self.file_session = None
         self.frame = self.hint = None
-        self.setWindowTitle('羊了个羊 · 截图选牌 v0.1.4')
+        self.setWindowTitle('羊了个羊截图选牌助手 v0.1.5')
         art = icon('<g transform="translate(0 2) scale(.30)">' + illustration() + '</g>')
         self.setWindowIcon(art)
         self.setStyleSheet(STYLE)
@@ -335,7 +335,7 @@ class Preview(QWidget):
         mark = QLabel()
         mark.setPixmap(art.pixmap(QSize(39, 39)))
         row.addWidget(mark)
-        row.addWidget(label('截图选牌', 'title'), 1)
+        row.addWidget(label('羊了个羊\n截图选牌助手', 'title'), 1)
         self.batch = button('连续推荐  开', self.change_batch, 'item')
         self.batch.setCheckable(True)
         self.batch.setChecked(True)

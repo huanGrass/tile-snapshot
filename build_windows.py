@@ -13,7 +13,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parent
 STRATEGY = Path('experiments/public_rollout')
-APP = '截图选牌'
+APP = '羊了个羊截图选牌助手'
 
 
 def make_icon(dest):

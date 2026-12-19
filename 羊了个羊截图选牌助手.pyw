@@ -22,6 +22,6 @@ if __name__ == '__main__':
         raise SystemExit(launch())
     except Exception as exc:
         ctypes.windll.user32.MessageBoxW(
-            None, f'无法启动截图选牌。请按 README 安装源码版依赖，或使用完整的 Windows 免安装版。\n\n{exc}',
-            '截图选牌', 0x10)
+            None, f'无法启动羊了个羊截图选牌助手。请按 README 安装源码版依赖，或使用完整的 Windows 免安装版。\n\n{exc}',
+            '羊了个羊截图选牌助手', 0x10)
         raise SystemExit(1)
