@@ -1,0 +1,101 @@
+{
+  "general_v2": {
+    "ordinary": "sixth_240",
+    "gold": "gold_general",
+    "reward": {
+      "geometry": "both"
+    }
+  },
+  "sixth_240": {
+    "steps": 14,
+    "width": 14,
+    "scale": 1.18,
+    "work": 2,
+    "blind": 1.5,
+    "cover": -2,
+    "at": 108,
+    "late": {
+      "stranded": 3,
+      "scale": 1,
+      "revive": true,
+      "saveShuffle": true,
+      "saveUndo": true,
+      "extend": {
+        "cover": 0,
+        "debt": 1.4
+      },
+      "probe": true
+    },
+    "cut": 96,
+    "tail": {
+      "saveProbe": true,
+      "variety": -0.8,
+      "supply": 1.1,
+      "preview": 5
+    },
+    "saveUndo": true,
+    "saveShuffle": true,
+    "revive": true,
+    "extend": {
+      "cover": 0,
+      "debt": 1.4
+    },
+    "from": 48,
+    "end": {
+      "escape": 2
+    }
+  },
+  "gold_general": {
+    "steps": 14,
+    "width": 14,
+    "scale": 0.6,
+    "work": 2,
+    "blind": 1.25,
+    "cover": -1,
+    "at": 108,
+    "late": {
+      "revive": false,
+      "saveShuffle": true,
+      "saveUndo": true,
+      "extend": {
+        "cover": 0,
+        "debt": 1.4
+      },
+      "center": 1
+    },
+    "hidden": 0,
+    "saveShuffle": true,
+    "saveUndo": true,
+    "revive": true,
+    "cut": 81,
+    "tail": {
+      "stranded": 3,
+      "scale": 0.8,
+      "hidden": 0
+    },
+    "planGold": {
+      "forceAt": 8,
+      "pairs": true,
+      "limit": "auto"
+    },
+    "balance": true
+  },
+  "gold_route": {
+    "need": 1,
+    "steps": 9,
+    "depth": 0.6,
+    "unique": 2
+  },
+  "general_v3": {
+    "gold": {
+      "timers": {
+        "take": 0,
+        "miss": 0,
+        "urgent": {
+          "take": 4,
+          "miss": 12
+        }
+      }
+    }
+  }
+}
