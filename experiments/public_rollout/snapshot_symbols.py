@@ -10,7 +10,7 @@ from experiments.public_rollout.screen_lightning import is_lightning, observe_li
 from experiments.public_rollout.screen_markers import marked_tiles
 from experiments.public_rollout.snapshot_layout import fit_frame
 from experiments.public_rollout.screen_vision import ScreenVision, _base_mask, _pitch
-from tray_check import _STRIPS
+from tray_check import _STRIPS, green_tray_box
 
 LIMIT = 16
 SHAPE = (32, 32, 3)
@@ -135,7 +135,7 @@ def samples(frame):
     for _, _, patch in marked_tiles(roi, pitch):
         yield patch
     # A type already in the tray can be absent from the exposed board.
-    left, top, right, bottom = _STRIPS[frame.size]
+    left, top, right, bottom = green_tray_box(frame) or _STRIPS[frame.size]
     for i in range(7):
         a = round(left + i*(right-left)/7)
         b = round(left + (i+1)*(right-left)/7)

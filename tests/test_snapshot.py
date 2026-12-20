@@ -19,7 +19,7 @@ from experiments.public_rollout import snapshot as ui
 from experiments.public_rollout import snapshot_symbols as symbols
 from experiments.public_rollout import screen_vision as vision
 from experiments.public_rollout.screen_lightning import Lightning
-from tray_check import TrayReader
+from tray_check import TrayReader, _STRIPS, green_tray_box
 
 
 def synthetic():
@@ -722,6 +722,44 @@ class SnapshotTests(unittest.TestCase):
             draw.rectangle((x-68,1518,x+68,1619), fill=(35,158,240))
         return frame, refs
 
+    def test_green_tray_alignment_and_occupancy_across_client_sizes(self):
+        frame, refs = self.scaled_board(7)
+        reader = TrayReader(range(1, 9), refs)
+        for size, (left, top, right, bottom) in _STRIPS.items():
+            for shift in (-6, 1):
+                box = left, top + shift, right, bottom + shift
+                image = Image.new('RGB', size, (195, 254, 139))
+                image.paste((124, 205, 36), (left, box[1] - 12, right, box[1]))
+                image.paste((87, 168, 28), box)
+                for n in range(8):
+                    with self.subTest(size=size, shift=shift, n=n):
+                        if n:
+                            a = round(left + (right-left)*(n-1)/7)
+                            b = round(left + (right-left)*n/7)
+                            tile = Image.fromarray((refs[n-1]/.6).astype(np.uint8))
+                            image.paste(tile.resize((b-a, bottom-top)), (a, box[1]))
+                        self.assertEqual(green_tray_box(image), box)
+                        self.assertEqual(reader.read(image), tuple(range(1, n+1)))
+        self.assertIsNone(green_tray_box(frame))
+        self.assertEqual(reader.read(frame), tuple(range(1, 8)))
+
+    def test_green_tray_learns_an_icon_missing_on_board_and_rejects_gaps(self):
+        frame, refs = self.scaled_board()
+        ref = symbols._extend(patterned(12, 13), [])[0]
+        tile = Image.fromarray((ref/.6).astype(np.uint8)).resize((112, 112))
+        frame.paste((124, 205, 36), (64, 1274, 852, 1286))
+        frame.paste((87, 168, 28), (64, 1286, 852, 1398))
+        frame.paste(tile, (64, 1286))
+        view, learned = symbols.observe(frame, [])
+        self.assertEqual(len(view.tray), 1)
+        self.assertTrue(symbols._same_face(learned[view.tray[0]-1], ref))
+        reader = TrayReader(range(1, len(learned)+1), learned)
+        frame.paste(tile, (289, 1286))
+        self.assertIsNone(reader.read(frame))
+        for color in ((90, 174, 177), (200, 237, 105), (0, 0, 0)):
+            frame.paste(color, (64, 1286, 852, 1398))
+            self.assertIsNone(reader.read(frame))
+
     def test_scaled_clients_with_occupied_tray_and_controls(self):
         for n in (0, 1, 3, 6):
             source, refs = self.scaled_board(n)
@@ -1061,6 +1099,26 @@ class SnapshotTests(unittest.TestCase):
                 self.assertEqual(file.read_bytes(),saved)
             finally:
                 resumed.close()
+
+    def test_lightning_on_pale_and_dark_green_tiles_ignores_disconnected_yellow(self):
+        from experiments.public_rollout import screen_lightning as lightning
+        empty = vision.Observation((), (), 96)
+        # A synthetic tapered shape with a wide middle and separate yellow flecks.
+        mask = np.zeros((60, 40), dtype=bool)
+        for y in range(27):
+            mask[y, 29-y:40-y] = True
+        mask[27:33] = True
+        mask |= mask[::-1, ::-1].copy()
+        mask[5, :14] = True
+        for color in ((244, 255, 193), (75, 195, 0)):
+            pixels = np.full((96, 96, 3), color, dtype=np.uint8)
+            pixels[18:78, 28:68][mask] = (255, 240, 50)
+            frame = Image.new('RGB', (916, 1653), (58, 163, 140))
+            frame.paste(Image.fromarray(pixels), (300, 460))
+            top, = lightning.observe_lightning(frame, empty).cards
+            self.assertEqual((top.face, top.gold), (17, 0))
+            frame.paste(Image.fromarray((pixels*.6).astype(np.uint8)), (300, 460))
+            self.assertFalse(lightning.observe_lightning(frame, empty).cards)
 
     def test_lightning_stack_rims_in_all_four_directions(self):
         from experiments.public_rollout import screen_lightning as lightning

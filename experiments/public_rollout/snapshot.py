@@ -292,7 +292,7 @@ class Preview(QWidget):
         self.game = SnapshotSession(Path(folder) / 'maps', self.symbols)
         self.file_session = None
         self.frame = self.hint = None
-        self.setWindowTitle('羊了个羊截图选牌助手 v0.1.5')
+        self.setWindowTitle('羊了个羊截图选牌助手 v0.1.6')
         art = icon('<g transform="translate(0 2) scale(.30)">' + illustration() + '</g>')
         self.setWindowIcon(art)
         self.setStyleSheet(STYLE)

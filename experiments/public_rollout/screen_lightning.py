@@ -63,7 +63,10 @@ def _symbols(rgb, pitch):
         x, y, w, h = cv2.boundingRect(contour)
         if not (.32*pitch <= w <= .49*pitch and .54*pitch <= h <= .73*pitch):
             continue
-        patch = mask[y:y+h, x:x+w]
+        # Exclude disconnected yellow background pixels from the shape tests.
+        component = np.zeros((h, w), dtype=np.uint8)
+        cv2.drawContours(component, [contour], -1, 255, cv2.FILLED, offset=(-x, -y))
+        patch = mask[y:y+h, x:x+w] & component
         top, left, mid, right, bottom = [np.flatnonzero(patch[round(t*h)])
                                          for t in (.09, .33, .50, .65, .90)]
         if not (0 < len(top) < .42*w and len(mid) > .73*w and 0 < len(bottom) < .42*w
@@ -108,7 +111,9 @@ def observe_lightning(image, view):
         timer = min(4, round(fraction*4))
         base = cv2.inRange(sides, (228, 241, 173), (255, 255, 223))
         biscuit = cv2.inRange(sides, (235, 177, 60), (255, 232, 130))
-        if not timer and cv2.countNonZero(base | biscuit) < base.size*.63:
+        # The darker green base does not add time to a lightning tile.
+        dark_green = cv2.inRange(sides, (36, 190, 0), (115, 211, 25))
+        if not timer and cv2.countNonZero(base | biscuit | dark_green) < base.size*.63:
             continue
         reserve = reserve_position(image, X, Y)
         # Timed tiles are detected after ordinary tops. They still move by

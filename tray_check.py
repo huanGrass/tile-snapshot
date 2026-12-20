@@ -15,6 +15,21 @@ _STRIPS = {
 SUPPORTED_CLIENT_SIZES = frozenset(_STRIPS)
 
 
+def green_tray_box(image):
+    """Measure the green upper lip, which stays visible even with seven tiles."""
+    left, top, right, bottom = _STRIPS[image.size]
+    # The green tray can sit several pixels above the standard tray. Search
+    # near the expected top edge and avoid the rounded corners at both ends.
+    start = top - 44
+    band = np.asarray(image.crop((left + 80, start, right - 80, top + 24)))
+    rim = cv2.inRange(band, (105, 185, 18), (143, 225, 56))
+    rows = np.flatnonzero(np.count_nonzero(rim, axis=1) >= .85 * rim.shape[1])
+    if not 6 <= len(rows) <= 16 or rows[-1] - rows[0] + 1 != len(rows):
+        return None
+    offset = start + int(rows[-1]) + 1 - top
+    return left, top + offset, right, bottom + offset
+
+
 class TrayReader:
     """Match against the same 60%-brightness RGB face library as the board."""
 
@@ -34,8 +49,9 @@ class TrayReader:
         box = _STRIPS.get(image.size)
         if box is None or image.mode != "RGB":
             return None
-        faces = self._read_strip(image, box)
-        if faces is None and image.size == (916, 1653):
+        green_box = green_tray_box(image)
+        faces = self._read_strip(image, green_box or box)
+        if faces is None and green_box is None and image.size == (916, 1653):
             # The wider tray sits a few pixels lower at the same client size.
             # Keep the same requirements for all seven slots and never
             # override a successful read of the primary strip.
@@ -48,14 +64,19 @@ class TrayReader:
         strip = cv2.resize(np.asarray(image.crop(box)), (7 * 24, 24), interpolation=cv2.INTER_AREA)
         cells = strip.reshape(24, 7, 24, 3).transpose(1, 0, 2, 3)[:, 3:-3, 3:-3]
         cells = np.ascontiguousarray(cells, dtype=np.float32)
-        # Both the dark and biscuit trays have a nearly uniform empty interior.
+        # Empty cells have a nearly uniform interior in each tray theme.
         # Cotton is bright too, but has a shaded outline and a nonuniform centre.
         low = cells.min(axis=(1, 2))
         high = cells.max(axis=(1, 2))
         flat = (high - low).max(axis=1) < 26
         dark = np.abs(low - (85, 81, 77)).max(axis=1) < 12
         biscuit = (low[:, 0] > 238) & (low[:, 1] > 210) & (low[:, 2] > 135) & (low[:, 2] < 210)
-        empty = flat & (dark | biscuit)
+        # Require a flat, saturated green interior to exclude shaded icons.
+        green = ((low[:, 0] >= 25) & (high[:, 0] <= 150) &
+                 (low[:, 1] >= 115) & (high[:, 1] <= 225) &
+                 (high[:, 2] <= 65) & (low[:, 1] - high[:, 0] >= 46) &
+                 (low[:, 1] - high[:, 2] >= 90))
+        empty = flat & (dark | biscuit | green)
         n = 7 - int(empty.sum())
         if flat[:n].any():  # A gap or a solid overlay cannot be a recognized icon.
             return None

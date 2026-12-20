@@ -1,6 +1,8 @@
 # 羊了个羊截图选牌助手
 
-**v0.1.5 · 名称更新，选牌策略不变**
+**v0.1.6 · 绿色底槽与闪电牌识别改进**
+
+新版能识别绿色底槽中的空位，并根据上边框自动校准七个格子的位置。底槽略有偏移时，工具也能在正确的位置读取和学习图案。浅色和深绿色牌面上的闪电标志更容易识别。选牌策略和本机记录格式保持不变。
 
 点击 **截图评分**，在工具小窗里查看《羊了个羊：星球》的推荐牌、综合分和底槽提示。每次点击只截取一次游戏窗口，也可以直接打开本地图片。你在游戏中自己点牌，工具不会自动操作、叠加提示或读取微信缓存。
 
@@ -10,9 +12,9 @@
 
 ## Windows 免安装版
 
-下载 [Windows 免安装包 `tile-snapshot-v0.1.5-win-x64.zip`](https://github.com/huanGrass/tile-snapshot/releases/download/v0.1.5/tile-snapshot-v0.1.5-win-x64.zip)，完整解压到可写文件夹，双击 **羊了个羊截图选牌助手.exe**。请保留旁边的 **_internal** 文件夹，里面有评分程序和运行环境。无需单独安装 Python 或 Node.js。程序启动和评分时均不显示命令行窗口。
+下载 [Windows 免安装包 `tile-snapshot-v0.1.6-win-x64.zip`](https://github.com/huanGrass/tile-snapshot/releases/download/v0.1.6/tile-snapshot-v0.1.6-win-x64.zip)，完整解压到可写文件夹，双击 **羊了个羊截图选牌助手.exe**。请保留旁边的 **_internal** 文件夹，里面有评分程序和运行环境。无需单独安装 Python 或 Node.js。程序启动和评分时均不显示命令行窗口。
 
-也可以在 [v0.1.5 发布页](https://github.com/huanGrass/tile-snapshot/releases/tag/v0.1.5) 的 **Assets** 中找到这个包。**Source code (zip)** 是源码，不是免安装包。
+也可以在 [v0.1.6 发布页](https://github.com/huanGrass/tile-snapshot/releases/tag/v0.1.6) 的 **Assets** 中找到这个包。**Source code (zip)** 供从源码运行的用户下载。
 
 首次使用从空记录开始。要沿用旧版记录，请先关闭两个版本，再把旧版的整个 **data** 文件夹复制到新版本的 EXE 旁边。若新版本已经有记录，请先备份。
 
