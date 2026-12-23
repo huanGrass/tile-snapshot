@@ -255,6 +255,25 @@ class SnapshotTests(unittest.TestCase):
             finally:
                 panel.close()
 
+    def test_redeal_blind_stack_jitter_and_two_distinct_opening_picks(self):
+        c = vision.Card
+        board = (c(180,450,3), c(315,450,2), c(450,450,4), c(585,450,5),
+                 c(180,675,6), c(315,675,7), c(450,675,8), c(585,675,9))
+        stack = c(180,540,12,blind=True)
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)/'maps'
+            for shift, count in ((0, 1), (7, 1), (7, 2)):
+                game = ui.SnapshotSession(root, None)
+                try:
+                    side = (replace(stack, x=stack.x+shift),)
+                    game.recommend(view=vision.Observation(board+side, (), 90))
+                    if shift:
+                        self.assertTrue(game.choose.history['prior'])
+                    view = vision.Observation(board[count:]+side, (3,2)[:count], 90)
+                    self.assertEqual(game.recommend(view=view).progress, f'{count} 步')
+                finally:
+                    game.close()
+
     def test_matching_map_waits_for_a_missing_known_reveal_before_writing(self):
         c = vision.Card
         start = (c(130,500,5), c(360,500,3), c(560,500,4))

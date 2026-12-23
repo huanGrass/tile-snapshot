@@ -163,6 +163,23 @@ export class ManualHistory {
                 const key=new ScreenRound(opening,data.anchor.pitch,new Map()).signature;
                 if (!key) throw Error('uncalibrated opening');
                 this.round=new ScreenRound(opening,data.anchor.pitch,new Map([[key,memory]]));
+                // Blind stacks use eighth-tile coordinates. A few pixels of
+                // opening jitter can round a stationary stack to the next
+                // site. Measure its subsequent motion from this deal's top.
+                const offsets=[];
+                for(const old of cards.filter(c=>c.blind)){
+                    const current=board(view).find(c=>c.blind &&
+                        distance(point(c),point(old))<this.anchor.pitch*.13);
+                    if(current)offsets.push({current,dx:old.x-current.x,dy:old.y-current.y});
+                }
+                const site=this.round.site;
+                this.round.site=c=>{
+                    if(!c.blind)return site(c);
+                    const nearby=offsets.filter(({current})=>distance(point(c),point(current))<view.pitch*1.5);
+                    if(nearby.length!==1)return site(c);
+                    const {dx,dy}=nearby[0];
+                    return site({...c,x:c.x+dx,y:c.y+dy});
+                };
                 for (const [id,...parents] of data.corners??[]) this.corners.set(id,new Set(parents));
                 this.covered=this.corners.size;
                 this.known=memory.nodes.length+this.covered;
@@ -292,6 +309,7 @@ export class ManualHistory {
                     if (colors.length)data.world={colors};
                     if (world?.stacks)data.world={...data.world,stacks:world.stacks};
                 } else {
+                    if(this.original)data.anchor=this.original.anchor;
                     data.nodes=nodes;
                     if (corners.length) data.corners=corners;
                     if (world || this.original?.world)data.world=world??this.original.world;
