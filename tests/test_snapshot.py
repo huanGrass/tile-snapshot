@@ -473,6 +473,26 @@ class SnapshotTests(unittest.TestCase):
             finally:
                 resumed.close()
 
+    def test_batch_first_pick_exposes_only_one_of_two_predicted_tops(self):
+        c = vision.Card
+        top = (c(360,270,2), c(360,540,1), c(585,540,1), c(720,540,1),
+               c(360,630,3), c(225,810,2), c(585,810,3), c(720,810,4))
+        dim = (c(315,495,5,(1,)), c(405,495,6,(1,)),
+               c(315,585,7,(1,4)), c(405,585,8,(1,4)))
+        after = top[:1]+(c(315,495,5),)+top[2:4]+top[5:]+(c(315,585,7), c(405,585,8))
+        with tempfile.TemporaryDirectory() as folder:
+            session = ui.SnapshotSession(Path(folder)/'maps', None)
+            try:
+                session.recommend(view=vision.Observation(top+dim, (), 90))
+                self.assertEqual(session.choose.history['sequence'], [1, 4])
+                session.recommend(view=vision.Observation(after[1:], (1,3), 90))
+                self.assertTrue(session.choose.history['outOfSync'])
+                result = session.recommend(view=vision.Observation(after, (1,3), 90))
+                self.assertEqual(result.progress, '2 步')
+                self.assertEqual(session.choose.history['accepted'], 2)
+            finally:
+                session.close()
+
     def test_inference_does_not_cross_a_single_corner_or_a_special_profile(self):
         c = vision.Card
         tops = (c(360,450,2), c(360,540,1), c(585,540,1), c(720,540,1),
@@ -599,6 +619,32 @@ class SnapshotTests(unittest.TestCase):
                 self.assertEqual([e['tray'] for e in log['events']],[[],[1],[1,1],[]])
             finally:
                 game.close()
+
+    def test_batch_recovers_top_revealed_by_first_pick_of_triple(self):
+        with tempfile.TemporaryDirectory() as folder:
+            cards = self.learned_opening(folder)
+            root = Path(folder)/'maps'
+            extras = (vision.Card(cards[0].x-45, cards[0].y, 8),
+                      vision.Card(cards[0].x+45, cards[0].y, 5))
+            final = vision.Observation(cards[3:]+extras, (), 90)
+            game = ui.SnapshotSession(root, None)
+            try:
+                game.recommend(view=vision.Observation(cards, (), 90))
+                self.assertEqual(game.choose.history['sequence'], [0, 1, 2])
+                unrelated = vision.Observation(cards[3:-1]+extras, (), 90)
+                game.recommend(view=unrelated)
+                self.assertTrue(game.choose.history['outOfSync'])
+                self.assertEqual(game.recommend(view=final).progress, '3 步')
+                self.assertEqual(game.choose.history['accepted'], 3)
+                self.assertEqual(game.recommend(view=final).progress, '3 步')
+            finally:
+                game.close()
+            resumed = ui.SnapshotSession(root, None)
+            try:
+                self.assertEqual(resumed.recommend(view=final).progress, '3 步')
+                self.assertIn('restoredItems', resumed.choose.history)
+            finally:
+                resumed.close()
 
     def test_batch_restart_before_and_after_triple(self):
         with tempfile.TemporaryDirectory() as folder:
