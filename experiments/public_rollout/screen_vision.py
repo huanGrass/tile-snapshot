@@ -92,21 +92,20 @@ def _bright(img, icons):
 
 
 def reserve_position(image, x, y):
-    """A second transfer raises the top of each occupied reserve column."""
-    dx, dy = abs(x - image.width / 2), y - (image.height - 453)
-    if dx >= 111:
-        return False
-    if abs(dy) < 14:
+    """Recognize centered and quarter-tile left-shifted reserve rows."""
+    dx, dy = x - image.width / 2, y - (image.height - 453)
+    if abs(dx) < 111 and abs(dy) < 14:
         return True
-    # Only extend the band upward over the three actual columns. The nearest
-    # ordinary row and blind stacks must remain part of the board.
-    return -23 <= dy <= -14 and (dx <= 12 or dx >= 84)
+    # A second transfer raises the tops. Limit the extra area to the
+    # three column centers in each layout, away from ordinary board tiles.
+    return -33 <= dy < 14 and any(
+        abs(dx-center) <= 12 for center in (-122, -98, -24, 0, 74, 98))
 
 
 def _reserve_tops(image, icons):
     """Check the three reserve columns at their own scale, independent of the board."""
     mid, row = image.width // 2, image.height - 453
-    left, top = mid - 165, row - 65
+    left, top = mid - 189, row - 81
     roi = np.asarray(image.crop((left, top, mid + 165, row + 56)))
     # The exposed light tile base is about 92% of the local pitch. Require
     # a visible base and a matching icon. Never infer a card from an old view.

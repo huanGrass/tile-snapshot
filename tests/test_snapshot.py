@@ -78,7 +78,7 @@ class SnapshotTests(unittest.TestCase):
                 reader = vision.ScreenVision(layered=True, verified=True, refs=icons)
                 tops = [((mid+dx-64)*16/92-8, (row-15-280)*16/92-8, f)
                         for dx, f in ((-96, 10), (0, 2), (101, 2))]
-                local = [(3, 1, 10), (19, 1, 2), (35, 1, 2)]
+                local = [(x+24*16/98, 1+16*16/98, f) for x, f in ((3, 10), (19, 2), (35, 2))]
                 with patch.object(TrayReader, 'read', return_value=()), \
                         patch.object(vision, '_pitch', return_value=92), \
                         patch.object(vision, '_bright', side_effect=[tops, local]):
@@ -86,6 +86,51 @@ class SnapshotTests(unittest.TestCase):
                 self.assertEqual([c.face for c in result.cards], [10, 2, 2])
                 self.assertTrue(all(c.reserve and not c.blind for c in result.cards))
                 self.assertEqual([c.x for c in result.cards], [mid-98, mid, mid+98])
+
+    def test_revive_recognizes_left_shifted_reserve_after_frame_scaling(self):
+        from PIL import ImageDraw
+        frame = Image.new('RGB', (900, 1681), (58, 163, 140))
+        draw = ImageDraw.Draw(frame)
+        centers = (328, 426, 524)
+        for x in centers:
+            draw.rectangle((x-45, 1166, x+44, 1255), fill=(245, 255, 205))
+        local = [((x-261)*16/98-8, 64*16/98-8, face) for x, face in zip(centers, (6, 14, 13))]
+        with patch.object(vision, '_bright', return_value=local):
+            cards = vision._reserve_tops(frame, None)
+        self.assertEqual([(c.x, c.face) for c in cards], list(zip(centers, (6, 14, 13))))
+        self.assertTrue(all(c.reserve for c in cards))
+        stacked = Image.new('RGB', frame.size, (58, 163, 140))
+        stacked.paste(frame, (0, -9))
+        upper = [((x-261)*16/98-8, 55*16/98-8, face) for x, face in zip(centers, (1, 8, 8))]
+        with patch.object(vision, '_bright', return_value=upper):
+            cards = vision._reserve_tops(stacked, None)
+        self.assertEqual([(c.x, c.y, c.face) for c in cards], [(328,1202,1), (426,1202,8), (524,1202,8)])
+
+    def test_restart_after_move_out_covers_revive(self):
+        card = vision.Card
+        board = tuple(card(180+135*(i%5), 500+135*(i//5), i+1) for i in range(15))
+        def row(faces, y):
+            return tuple(card(328+98*i, y, face, reserve=True) for i, face in enumerate(faces))
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)/'maps'
+            game = ui.SnapshotSession(root, None)
+            try:
+                for i in range(7):
+                    game.recommend(view=vision.Observation(board[i:], tuple(range(1,i+1)), 90))
+                revived = board[7:]+row((1,2,3), 1212)
+                game.recommend(view=vision.Observation(revived, (4,5,6,7), 90))
+                self.assertEqual(game.choose.history['usedItem'], 'revive')
+            finally:
+                game.close()
+            moved = vision.Observation(board[7:]+row((4,5,6), 1203), (7,), 90)
+            resumed = ui.SnapshotSession(root, None)
+            try:
+                resumed.recommend(view=moved)
+                self.assertEqual(resumed.choose.history['steps'], 7)
+                self.assertEqual(resumed.choose.history['usedItem'], 'move_out')
+                self.assertEqual(resumed.inventory.used, {'revive', 'move_out'})
+            finally:
+                resumed.close()
 
     def test_move_out_over_revive_then_pick_the_upper_reserve_once(self):
         card = vision.Card

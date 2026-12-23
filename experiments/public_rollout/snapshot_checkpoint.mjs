@@ -4,6 +4,7 @@ import {existsSync,mkdirSync,readFileSync,renameSync,statSync,unlinkSync,writeFi
 import {createHash,randomUUID} from 'node:crypto';
 import {join} from 'node:path';
 import {ManualHistory,isOpening} from './screen_learning.mjs';
+import {transfer} from './screen_hint_session.mjs';
 
 const maxBytes=12*1024*1024;
 const hash=file=>existsSync(file)?createHash('sha256').update(readFileSync(file)).digest('hex'):null;
@@ -12,10 +13,14 @@ const same=(a,b)=>a.length===b.length && a.every((x,i)=>x===b[i]);
 
 function compatible(last,input) {
     if(!last || !Array.isArray(last.cards) || Math.abs(last.pitch-input.pitch)>4)return false;
-    const old=tops(last),now=tops(input);
+    // A second transfer covers the previous reserve. Compare just the
+    // board once the tray and all three replacement faces agree.
+    const moved=transfer(last.tray,input);
+    const visible=view=>tops(view).filter(c=>!moved || !c.reserve);
+    const old=visible(last),now=visible(input);
     const shared=old.filter(c=>now.some(n=>n.face===c.face && !!n.reserve===!!c.reserve &&
         Math.max(Math.abs(c.x-n.x),Math.abs(c.y-n.y))<.10*last.pitch)).length;
-    if(same(last.tray,input.tray))return shared===old.length && shared===now.length;
+    if(moved || same(last.tray,input.tray))return shared===old.length && shared===now.length;
     // This only selects a candidate. The full transition check below must
     // independently prove a unique legal move from the saved board.
     return !isOpening(input) && shared>=3 && shared>=old.length-1;
