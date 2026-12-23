@@ -277,7 +277,7 @@ export function plan(game,input,result){
 // A predicted intermediate view may omit a newly exposed top. Restore it
 // only if the final still actually contains it and the preceding pick was
 // the last overlapping blocker. Do not invent hidden faces or timer states.
-function addLateTop(before, input, previous, last) {
+function addLateTop(before, input, previous) {
     const pitch=input.pitch;
     if(previous.blind || previous.reserve || previous.marked)return;
     const overlaps=(a,b)=>Math.max(Math.abs(a.x-b.x),Math.abs(a.y-b.y))<.85*pitch;
@@ -286,7 +286,6 @@ function addLateTop(before, input, previous, last) {
         const dx=Math.abs(c.x-previous.x)/pitch, dy=Math.abs(c.y-previous.y)/pitch;
         if(Math.max(dx,dy)<.37 || Math.max(dx,dy)>.63 ||
            [dx,dy].some(d=>d>.12 && d<.38))return false;
-        if(overlaps(c,last))return false;
         return !before.cards.some(t=>!t.reserve && overlaps(c,t));
     });
     if(candidates.length!==1)return;
@@ -298,31 +297,76 @@ function addLateTop(before, input, previous, last) {
     return candidates[0];
 }
 
+// The corner projection can both miss a top and
+// uncover one too soon. Replay the offered picks with only observed tops.
+// Keep untouched branches, dropping speculative descendants of each pick.
+function observedFrame(steps,count,input){
+    const start=steps[0].before;
+    const removed=new Set(steps.slice(0,count).map(step=>step.index));
+    const picks=[...removed].map(i=>start.cards[i]);
+    const distance=(a,b)=>Math.max(Math.abs(a.x-b.x),Math.abs(a.y-b.y))/input.pitch;
+    const kept=[],indices=new Map();
+    for(const [i,c] of start.cards.entries()){
+        if(removed.has(i) || c.parents.some(p=>!indices.has(p)))continue;
+        indices.set(i,kept.length);
+        kept.push({...c,parents:c.parents.map(p=>indices.get(p))});
+    }
+    const tops=kept.filter(c=>!c.parents.length && !c.reserve);
+    const added=[];
+    for(const c of input.cards){
+        if(c.parents.length || c.reserve || c.blind || c.marked || c.gold)continue;
+        if(!picks.some(p=>distance(p,c)<.85))continue;
+        if(tops.some(t=>distance(t,c)<.85))continue;
+        if(picks.some(p=>distance(p,c)<.1 && p.face===c.face))return;
+        added.push(c);
+    }
+    // Insert before the dim layers and shift their parent references.
+    const at=kept.findIndex(c=>c.parents.length);
+    if(at<0)kept.push(...added);
+    else{
+        for(const c of kept)c.parents=c.parents.map(p=>p>=at?p+added.length:p);
+        kept.splice(at,0,...added);
+    }
+    return nextFrame(steps[count-1].before,kept,steps[count-1].tray,picks.at(-1));
+}
+
 // Match any completed prefix in a disposable session. The intermediate
 // observations and the final still must ALL pass the normal single-step
 // checks before a single map write can be made.
 function match(game,input,steps,reconcile=false){
     const trial=fork(game),events=[];
     const last=steps.at(-1),target=last.before.cards[last.choice];
+    const revealed=new Map();
+    const observed=reconcile && ordinaryBoard(game,input) &&
+        steps.every(s=>!s.before.cards[s.choice].reserve && !s.before.cards[s.choice].blind);
     for(let j=1;j<steps.length;j++){
-        const step=steps[j].unknown?.variants?resolve(steps[j],input):steps[j];
+        const step=!observed && steps[j].unknown?.variants?resolve(steps[j],input):steps[j];
         if(!step)return;
-        const before=structuredClone(step.before);
-        if(step.unknown!=null){
+        const before=observed ? observedFrame(steps,j,input) : structuredClone(step.before);
+        if(!before)return;
+        if(!observed && step.unknown!=null){
             const tile=before.cards[step.unknown];
             const found=input.cards.filter(c=>!c.reserve&&!c.blind&&!c.marked&&
                 Math.max(Math.abs(c.x-tile.x),Math.abs(c.y-tile.y))<.10*input.pitch);
             if(found.length!==1 || !(found[0].face>=1 && found[0].face<=16))return;
             tile.face=found[0].face;
         }
-        if(reconcile && j===steps.length-1){
-            // Only fill the last skipped frame. Earlier reveals may have
-            // changed other observations and cannot be reconstructed here.
+        if(reconcile && !observed){
+            // Rebuild every skipped frame. A top exposed by an earlier
+            // pick must still be present until the final screenshot.
+            for(const [previous,top] of revealed){
+                if(addLateTop(before,input,previous)!==top)return;
+            }
             const prior=steps[j-1];
-            if(!addLateTop(before,input,prior.before.cards[prior.choice],target))return;
+            const pick=prior.before.cards[prior.choice];
+            const top=addLateTop(before,input,pick);
+            if(top)revealed.set(pick,top);
+            if(j===steps.length-1 && !revealed.size)return;
         }
         const r=trial.advise(before);
-        if(!r || !eligible(trial) || r.index!==step.choice ||
+        // New information can change the ranking. The next transition
+        // still has to prove the player took the original numbered pick.
+        if(!r || !eligible(trial) || (!observed && !revealed.size && r.index!==step.choice) ||
            !sameCard(trial.picked??{},steps[j-1].before.cards[steps[j-1].choice]))return;
         events.push(before);
     }
@@ -336,16 +380,37 @@ function match(game,input,steps,reconcile=false){
     return {trial,events,result};
 }
 
+// At the opening two distinct tray faces establish the order even when
+// the second click differed from the suggestion after a rejected first shot.
+function openingPair(game,input){
+    const start=game.frame.view;
+    if(game.steps || start.tray.length || input.tray.length!==2 ||
+       input.tray[0]===input.tray[1] || !ordinaryBoard(game,input) ||
+       input.cards.some(c=>c.reserve))return;
+    const missing=start.cards.filter(c=>!c.parents.length && !input.cards.some(n=>
+        !n.parents.length && Math.max(Math.abs(n.x-c.x),Math.abs(n.y-c.y))<.1*input.pitch));
+    if(missing.length!==2 || missing.some(c=>c.blind || c.reserve))return;
+    const steps=[];
+    for(const face of input.tray){
+        const pick=missing.find(c=>c.face===face);
+        if(!pick)return;
+        const index=start.cards.indexOf(pick);
+        steps.push({before:start,index,choice:index,tray:input.tray.slice(0,steps.length+1)});
+    }
+    return match(game,input,steps,true);
+}
+
 export function checkBatch(game,input){
-    if(!game.offer || !eligible(game) || input.victory || input.confirmPick!=null ||
+    if(!game.frame || !eligible(game) || input.victory || input.confirmPick!=null ||
        input.spent?.length || Math.abs(input.pitch-game.session.pitch)>4)return null;
     const choices=[];
-    for(let n=2;n<=game.offer.length;n++){
+    for(let n=2;n<=(game.offer?.length??0);n++){
         if(!same(game.offer[n-1].tray,input.tray))continue;
         const steps=game.offer.slice(0,n);
         const candidate=match(game,input,steps) ?? match(game,input,steps,true);
         if(candidate)choices.push(candidate);
     }
+    if(!choices.length)return openingPair(game,input)??null;
     return choices.length===1?choices[0]:null;
 }
 

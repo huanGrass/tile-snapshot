@@ -15,7 +15,7 @@ function insert(tray,face) {
     return [...tray.slice(0,i+1),face,...tray.slice(i+1)];
 }
 
-function transfer(tray,input) {
+export function transfer(tray,input) {
     if (tray.length<3 || !same(tray.slice(3),input.tray) ||
         !same(tray.slice(0,3).sort(),reserve(input))) return null;
     return tray.length===7 ? 'revive' : 'move_out';
