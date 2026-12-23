@@ -54,7 +54,7 @@ def capture_once():
 
 class SnapshotSession:
     """Only consecutive manual captures contribute to map and inventory updates."""
-    def __init__(self, folder, symbols):
+    def __init__(self, folder, symbols, *, start_here=False):
         self.folder = folder
         self.stack = ExitStack()
         self.choose = None
@@ -66,6 +66,7 @@ class SnapshotSession:
         self.batch = bool(folder)
         self.canvas_size = None
         self.gold_counter = False
+        self.start_here = start_here
 
     def close(self):
         self.stack.close()
@@ -84,6 +85,7 @@ class SnapshotSession:
         watch = copy(self.watch)
         if watch.observe(view, buttons, None):
             self.close()
+            self.start_here = False
             watch = OpeningWatch()
             watch.observe(view, buttons, None)
             inventory = ItemTracker()
@@ -108,6 +110,7 @@ class SnapshotSession:
             self.close()
             entry = Path(__file__).with_name('screen_strategy.mjs')
             self.choose = self.stack.enter_context(planner(self.folder, live_hint=True, hint_entry=entry))
+            self.choose.start_here = self.start_here
         if counter is None:
             counter = self.gold_counter
         self.choose.rules = 'gold' if self.rules == 'auto' and counter else self.rules
@@ -368,7 +371,13 @@ class Preview(QWidget):
         self.once = button('仅评当前图', self.score_once)
         self.once.setToolTip('只分析这一张图片，保留上次确认的本局进度和地图。')
         self.once.hide()
-        banner.addWidget(self.once)
+        self.resume_here = button('从当前图接续', self.start_here)
+        self.resume_here.setToolTip('从这张图重新计步，沿用道具勾选，本段不写入跨局地图。')
+        self.resume_here.hide()
+        actions = QHBoxLayout()
+        actions.addWidget(self.once)
+        actions.addWidget(self.resume_here)
+        banner.addLayout(actions)
         panel.addWidget(self.banner)
         self.status('等待截图', '金框红标表示首选，绿色分数表示备选。')
         row = QHBoxLayout()
@@ -511,6 +520,23 @@ class Preview(QWidget):
         except Exception as exc:
             self.failed(exc, keep_image=True)
 
+    def start_here(self):
+        if self.file_session or not self.hint or not self.game.choose.history.get('outOfSync'):
+            return
+        trial = SnapshotSession(self.game.folder, self.symbols, start_here=True)
+        trial.rules, trial.batch = self.game.rules, self.game.batch
+        trial.inventory.available = self.game.inventory.available.copy()
+        try:
+            hint = trial.score(self.frame)
+        except Exception as exc:
+            trial.close()
+            self.status('无法接续', str(exc), True)
+            return
+        self.game.close()
+        self.game = trial
+        self.render_hint(hint)
+        self.update_symbols()
+
     def score_once(self):
         """Read the last still in isolation without committing an uncertain move."""
         if self.file_session or self.frame is None or not self.hint:
@@ -559,6 +585,7 @@ class Preview(QWidget):
         history = session.choose.history
         retry = history.get('outOfSync', False)
         self.once.setVisible(bool(retry and not self.file_session))
+        self.resume_here.setVisible(bool(retry and not self.file_session))
         order = history.get('sequence') or ()
         if (retry or self.file_session or not self.game.batch or not hint.target or
                 not 2 <= len(order) <= 5 or len(set(order)) != len(order) or
@@ -654,6 +681,7 @@ class Preview(QWidget):
         self.guide.setText('等画面稳定后再截图。')
         self.guide.setToolTip('')
         self.once.hide()
+        self.resume_here.hide()
         self.hint = None
         self.strategy_info.clear()
         if keep_image:

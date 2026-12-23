@@ -49,6 +49,8 @@ class ScreenPlanner:
             message.update(items=inventory.available, undoFace=inventory.undo_face,
                            pendingShuffle=inventory.pending_shuffle)
         if self.live_hint:
+            if self.history is None and getattr(self, 'start_here', False):
+                message['startHere'] = True
             if getattr(self, 'batch', False):
                 message['batch'] = True
             if getattr(self, 'confirm_pick', None) is not None:

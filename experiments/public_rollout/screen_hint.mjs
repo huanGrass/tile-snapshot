@@ -63,6 +63,7 @@ export async function runHints(Session) {
     for await (const line of createInterface({input: process.stdin, crlfDelay: Infinity})) {
         try {
             const input=JSON.parse(line);
+            if(!game && !partial && input.startHere)partial=new Session(input);
             const restored=!game && !partial && log?.restore(input);
             if(restored)game=restored;
             let result=recommend(input,Session);

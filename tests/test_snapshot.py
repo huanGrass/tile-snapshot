@@ -778,6 +778,13 @@ class SnapshotTests(unittest.TestCase):
                 self.assertIsNotNone(panel.hint.target)
                 self.assertEqual(saved.read_bytes(),before)
                 self.assertEqual(panel.game.view.tray,(3,))
+                snap(cards,(3,4,8))
+                panel.resume_here.click()
+                self.assertEqual(panel.hint.progress,'接入后 0 步')
+                self.assertFalse(panel.game.inventory.available['revive'])
+                snap(cards[:-1],(3,4,8,8))
+                self.assertEqual(panel.hint.progress,'接入后 1 步')
+                self.assertEqual(saved.read_bytes(),before)
             finally:
                 panel.close()
             panel=ui.Preview(folder=folder,capture=synthetic)
